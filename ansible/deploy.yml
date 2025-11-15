@@ -1,0 +1,104 @@
+- name: Deploy React App on Ubuntu via Ansible
+  hosts: web
+  become: yes
+
+  vars:
+    repo_url: "https://github.com/Prachi514/homy_hub.git"
+    app_dir: "/var/www/homy_hub"
+    nginx_conf: "/etc/nginx/sites-available/homy_hub"
+
+  tasks:
+
+    - name: Install required packages
+      apt:
+        name:
+          - git
+          - curl
+          - nginx
+          - rsync
+        state: present
+        update_cache: yes
+
+    - name: Install Node.js 18.x
+      shell: |
+        curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+        apt-get install -y nodejs
+      args:
+        warn: false
+
+    - name: Remove old app folder if exists
+      file:
+        path: "{{ app_dir }}"
+        state: absent
+
+    - name: Clone the React project from GitHub
+      git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: main
+
+    - name: Install node modules
+      shell: npm install
+      args:
+        chdir: "{{ app_dir }}"
+
+    - name: Build React project
+      shell: npm run build
+      args:
+        chdir: "{{ app_dir }}"
+
+    - name: Create target directory for nginx
+      file:
+        path: "/var/www/homy_hub"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+
+    - name: Copy build files to nginx directory
+      synchronize:
+        src: "{{ app_dir }}/build/"
+        dest: "/var/www/homy_hub/"
+        recursive: yes
+        delete: yes
+
+    - name: Set correct permissions
+      file:
+        path: "/var/www/homy_hub"
+        owner: www-data
+        group: www-data
+        mode: '0755'
+        recurse: yes
+
+    - name: Create Nginx configuration for React app
+      copy:
+        dest: "{{ nginx_conf }}"
+        content: |
+          server {
+              listen 80;
+              server_name _;
+
+              root /var/www/homy_hub;
+              index index.html;
+
+              location / {
+                  try_files $uri /index.html;
+              }
+          }
+
+    - name: Enable nginx site
+      file:
+        src: "{{ nginx_conf }}"
+        dest: "/etc/nginx/sites-enabled/homy_hub"
+        state: link
+
+    - name: Remove default nginx site
+      file:
+        path: "/etc/nginx/sites-enabled/default"
+        state: absent
+
+    - name: Restart Nginx
+      service:
+        name: nginx
+        state: restarted
+        enabled: yes
