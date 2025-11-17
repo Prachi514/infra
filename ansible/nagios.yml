@@ -20,6 +20,7 @@
           - openssl
           - build-essential
           - libgd-dev
+          - libssl-dev 
           - unzip
           - wget
           - monitoring-plugins
@@ -162,4 +163,3 @@
       service:
         name: apache2
         state: restarted
-
